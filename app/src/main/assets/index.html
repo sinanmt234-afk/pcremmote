@@ -1,0 +1,150 @@
+<!DOCTYPE html><html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
+<style>
+@font-face{font-family:'Agrave Pro';src:url('AgravePro.ttf') format('truetype');font-weight:100 700}
+button,input,select{font-family:inherit}
+:root{--bg:#000;--card:#0e0e10;--line:#232327;--tx:#ececf0;--dim:#7d7d86;--ac:#c9ccd4}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;touch-action:none}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--tx);font-family:'Agrave Pro','Inter','Segoe UI',Roboto,sans-serif;font-weight:400;overflow:hidden}
+#app{display:flex;flex-direction:column;height:100%}
+nav{display:flex;gap:6px;padding:8px;border-bottom:1px solid var(--line);align-items:center}
+nav button{flex:1;padding:10px;background:var(--card);color:var(--dim);border:1px solid var(--line);border-radius:12px;font-size:13px;font-weight:600;letter-spacing:.12em;text-transform:uppercase}
+nav button.on{color:#000;background:linear-gradient(180deg,#f2f3f6,#9fa3ad)}
+#st{font-size:11px;color:var(--dim);padding:0 8px}#st.ok{color:#8fe3a8}
+.mode{display:none;flex:1;min-height:0}.mode.on{display:flex}
+#conn{position:fixed;inset:0;background:#000;display:flex;flex-direction:column;gap:14px;align-items:center;justify-content:center;z-index:9}
+#conn h1{font-weight:300;letter-spacing:.4em;font-size:22px;margin:0}
+#conn input{background:var(--card);border:1px solid var(--line);color:var(--tx);padding:14px;border-radius:12px;font-size:18px;text-align:center;width:240px;user-select:text;touch-action:auto}
+.btn{padding:12px 28px;border-radius:12px;border:1px solid var(--line);background:linear-gradient(180deg,#f2f3f6,#9fa3ad);color:#000;font-weight:700;letter-spacing:.1em}
+/* mouse */
+#mouse{padding:10px;gap:10px}
+#pad{flex:1;border-radius:20px;background:radial-gradient(circle at 50% 30%,#17171a,#070708);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;color:#2c2c31;letter-spacing:.5em;font-size:12px}
+#mb{display:flex;flex-direction:column;gap:10px;width:22%}
+#mb div{flex:1;border-radius:16px;background:var(--card);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;color:var(--dim);font-size:11px;letter-spacing:.2em}
+#mb div:active{background:#26262b;color:#fff}
+/* keyboard */
+#kb{flex-direction:column;padding:6px;gap:5px;justify-content:flex-end}
+.row{display:flex;gap:4px;flex:1;max-height:56px}
+.k{flex:1;display:flex;align-items:center;justify-content:center;border-radius:8px;background:linear-gradient(180deg,#2a2a2f,#151518);border:1px solid #34343a;color:var(--tx);font-size:13px;font-weight:500;box-shadow:0 2px 0 #000}
+.k:active,.k.pr{background:linear-gradient(180deg,#d9dbe1,#8f939d);color:#000;transform:translateY(1px)}
+.k.mod.lat{background:linear-gradient(180deg,#d9dbe1,#8f939d);color:#000}
+/* cam */
+#cam{flex-direction:column;padding:10px;gap:10px}
+video{flex:1;min-height:0;width:100%;object-fit:contain;background:#050506;border-radius:16px;border:1px solid var(--line)}
+.ctl{display:flex;gap:8px;flex-wrap:wrap}
+select{flex:1;min-width:120px;background:var(--card);color:var(--tx);border:1px solid var(--line);border-radius:10px;padding:10px;touch-action:auto}
+.btn.sm{padding:9px 14px;font-size:11px}input[type=range]{flex:1;min-width:90px;touch-action:auto;accent-color:#c9ccd4}.lb{font-size:10px;color:var(--dim);align-self:center;letter-spacing:.1em}.btn:disabled{opacity:.35}
+</style></head><body>
+<div id="conn"><img src="logo.png" style="width:120px;height:120px"><h1>PC REMOTE</h1><div style="color:var(--dim);font-size:13px">Enter the PC address shown in the receiver</div>
+<input id="ip" placeholder="192.168.1.20" inputmode="decimal"><button class="btn" id="go">CONNECT</button></div>
+<div id="app"><nav><button data-m="mouse" class="on">Mouse</button><button data-m="kb">Keyboard</button><button data-m="cam">Camera</button><span id="st">offline</span></nav>
+<div id="mouse" class="mode on"><div id="pad">TRACKPAD</div><div id="mb"><div id="bl">LEFT</div><div id="br">RIGHT</div></div></div>
+<div id="kb" class="mode"></div>
+<div id="cam" class="mode"><video id="v" autoplay playsinline muted></video>
+<div class="ctl"><select id="dev"></select><select id="res"><option value="1920x1080">1080p</option><option value="1280x720">720p</option><option value="3840x2160">4K (if supported)</option></select><select id="q"><option value=".85">High quality</option><option value=".7">Balanced</option><option value=".5">Fast</option></select><button class="btn" id="cs">START</button></div>
+<div class="ctl"><button class="btn sm" id="fm" disabled>FOCUS: AUTO</button><input type="range" id="fd" disabled><span class="lb">ZOOM</span><input type="range" id="zm" disabled>
+<select id="adev"><option value="">Phone mic (default)</option></select><button class="btn sm" id="as">AUDIO: OFF</button></div></div></div>
+<script>
+let ws=null;const $=s=>document.querySelector(s);
+const send=o=>{if(ws&&ws.readyState==1)ws.send(JSON.stringify(o))};
+function connect(){const ip=$('#ip').value.trim();localStorage.setItem('ip',ip);
+ ws=new WebSocket('ws://'+ip+':8765');ws.binaryType='arraybuffer';
+ ws.onopen=()=>{$('#conn').style.display='none';$('#st').textContent='connected';$('#st').className='ok'};
+ ws.onclose=ws.onerror=()=>{$('#conn').style.display='flex';$('#st').textContent='offline';$('#st').className=''}}
+$('#ip').value=localStorage.getItem('ip')||'';$('#go').onclick=connect;
+const orient={mouse:'landscape',kb:'portrait',cam:'landscape'};
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
+ document.querySelectorAll('nav button,.mode').forEach(e=>e.classList.remove('on'));
+ b.classList.add('on');$('#'+b.dataset.m).classList.add('on');
+ try{Native.orient(orient[b.dataset.m])}catch(e){}});
+try{Native.orient('landscape')}catch(e){}
+/* metallic key sound */
+const AC=new(window.AudioContext||window.webkitAudioContext)();
+function click(){const t=AC.currentTime,n=AC.createBufferSource(),b=AC.createBuffer(1,2205,44100),d=b.getChannelData(0);
+ for(let i=0;i<d.length;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/d.length,6);n.buffer=b;
+ const hp=AC.createBiquadFilter();hp.type='highpass';hp.frequency.value=3000;const g=AC.createGain();g.gain.value=.5;n.connect(hp).connect(g).connect(AC.destination);n.start(t);
+ [4200,6900].forEach(f=>{const o=AC.createOscillator(),og=AC.createGain();o.type='triangle';o.frequency.value=f*(.97+Math.random()*.06);
+  og.gain.setValueAtTime(.18,t);og.gain.exponentialRampToValueAtTime(.001,t+.09);o.connect(og).connect(AC.destination);o.start(t);o.stop(t+.1)});
+ if(navigator.vibrate)navigator.vibrate(8)}
+/* trackpad + gestures */
+const pad=$('#pad');let tp={},mv=0,t0=0,maxF=0,lastTap=0,drag=false,pinch0=0,sx=0,sy=0,acc=0,SENS=1.6;
+const dist=t=>Math.hypot(t[0].clientX-t[1].clientX,t[0].clientY-t[1].clientY);
+pad.addEventListener('touchstart',e=>{e.preventDefault();const n=e.touches.length;if(n==1){t0=Date.now();mv=0;maxF=1;
+  if(Date.now()-lastTap<300){drag=true;send({t:'btn',b:'left',d:1})}}
+ maxF=Math.max(maxF,n);if(n==2)pinch0=dist(e.touches);
+ if(n==3){sx=e.touches[0].clientX;sy=e.touches[0].clientY}
+ for(const t of e.touches)tp[t.identifier]=[t.clientX,t.clientY]});
+pad.addEventListener('touchmove',e=>{e.preventDefault();const n=e.touches.length;const t=e.touches[0];const p=tp[t.identifier]||[t.clientX,t.clientY];
+ const dx=t.clientX-p[0],dy=t.clientY-p[1];mv+=Math.abs(dx)+Math.abs(dy);
+ if(n==1)send({t:'mv',dx:Math.round(dx*SENS),dy:Math.round(dy*SENS)});
+ else if(n==2){const d=dist(e.touches);if(Math.abs(d-pinch0)>40){send({t:'zoom',d:d>pinch0?1:-1});pinch0=d}
+  else send({t:'scroll',dx:Math.round(dx),dy:Math.round(-dy)})}
+ else if(n==3&&mv>120){const ax=t.clientX-sx,ay=t.clientY-sy;
+  if(Math.abs(ay)>Math.abs(ax))send({t:'key',k:ay<0?'tab':'d',m:['cmd']});else send({t:'key',k:ax<0?'right':'left',m:['cmd','ctrl']});mv=-9999}
+ for(const x of e.touches)tp[x.identifier]=[x.clientX,x.clientY]});
+pad.addEventListener('touchend',e=>{e.preventDefault();
+ if(e.touches.length==0){const quick=Date.now()-t0<220&&mv<12;
+  if(drag){send({t:'btn',b:'left',d:0});drag=false}
+  else if(quick&&maxF==1){send({t:'click',b:'left'});lastTap=Date.now()}
+  else if(quick&&maxF==2)send({t:'click',b:'right'});
+  else if(quick&&maxF==3)send({t:'key',k:'s',m:['cmd']});
+  tp={};maxF=0}});
+[['#bl','left'],['#br','right']].forEach(([s,b])=>{const e=$(s);
+ e.addEventListener('touchstart',x=>{x.preventDefault();send({t:'btn',b,d:1})});
+ e.addEventListener('touchend',x=>{x.preventDefault();send({t:'btn',b,d:0})})});
+/* keyboard */
+const L=[['esc','f1','f2','f3','f4','f5','f6','f7','f8','f9','f10','f11','f12'],
+['`','1','2','3','4','5','6','7','8','9','0','-','=','backspace'],
+['tab','q','w','e','r','t','y','u','i','o','p','[',']','\\'],
+['caps_lock','a','s','d','f','g','h','j','k','l',';',"'",'enter'],
+['shift','z','x','c','v','b','n','m',',','.','/','up','shift'],
+['ctrl','cmd','alt','space','left','down','right','delete']];
+const W={backspace:2,tab:1.5,caps_lock:1.8,enter:2.2,shift:2,space:6,ctrl:1.4,cmd:1.2,alt:1.2};
+const MODS=['ctrl','shift','alt','cmd'];let lat=new Set();
+const kb=$('#kb');L.forEach(r=>{const d=document.createElement('div');d.className='row';
+ r.forEach(k=>{const e=document.createElement('div');e.className='k'+(MODS.includes(k)?' mod':'');e.style.flex=W[k]||1;
+  e.textContent={backspace:'⌫',enter:'⏎',cmd:'⊞',up:'▲',down:'▼',left:'◀',right:'▶',caps_lock:'Caps',space:'',delete:'Del'}[k]??k;
+  if(k.startsWith('f')&&k.length>1&&!isNaN(k.slice(1)))e.style.fontSize='10px';
+  e.addEventListener('touchstart',x=>{x.preventDefault();click();
+   if(MODS.includes(k)){lat.has(k)?lat.delete(k):lat.add(k);e.classList.toggle('lat');return}
+   e.classList.add('pr');send({t:'key',k,m:[...lat]});
+   if(lat.size){lat.clear();document.querySelectorAll('.mod').forEach(m=>m.classList.remove('lat'))}});
+  e.addEventListener('touchend',()=>e.classList.remove('pr'));d.appendChild(e)});kb.appendChild(d)});
+/* camera */
+let stream=null,run=false;const v=$('#v'),cv=document.createElement('canvas'),cx=cv.getContext('2d');
+async function lst(){try{(await navigator.mediaDevices.getUserMedia({video:true,audio:true})).getTracks().forEach(t=>t.stop())}catch(e){}
+ const al=await navigator.mediaDevices.enumerateDevices();const ds=al.filter(d=>d.kind=='videoinput');$('#adev').innerHTML='<option value="">Phone mic (default)</option>'+al.filter(d=>d.kind=='audioinput'&&d.deviceId!='default'&&d.deviceId!='communications').map((d,i)=>`<option value="${d.deviceId}">${d.label||'Input '+i}</option>`).join('');
+ $('#dev').innerHTML=ds.map((d,i)=>`<option value="${d.deviceId}">${d.label||'Camera '+i}</option>`).join('')}
+lst();
+async function startCam(){if(stream)stream.getTracks().forEach(t=>t.stop());const[w,h]=$('#res').value.split('x').map(Number);
+ stream=await navigator.mediaDevices.getUserMedia({video:{deviceId:{exact:$('#dev').value},width:{ideal:w},height:{ideal:h},frameRate:{ideal:30}},audio:false});
+ v.srcObject=stream;await v.play();caps();run=true;$('#cs').textContent='STOP';loop()}
+function loop(){if(!run)return;
+ if(ws&&ws.readyState==1&&ws.bufferedAmount<600000&&v.videoWidth){cv.width=v.videoWidth;cv.height=v.videoHeight;cx.drawImage(v,0,0);
+  cv.toBlob(b=>b&&ws&&ws.readyState==1&&ws.send(new Blob([new Uint8Array([0]),b])),'image/jpeg',parseFloat($('#q').value))}
+ setTimeout(loop,33)}
+$('#cs').onclick=()=>{if(run){run=false;stream.getTracks().forEach(t=>t.stop());v.srcObject=null;$('#cs').textContent='START'}else startCam()};
+$('#dev').onchange=()=>run&&startCam();$('#res').onchange=()=>run&&startCam();
+let fman=false;
+function caps(){const t=stream.getVideoTracks()[0],c=t.getCapabilities?t.getCapabilities():{},fd=$('#fd'),zm=$('#zm');
+ fman=false;$('#fm').textContent='FOCUS: AUTO';
+ if(c.focusDistance){fd.min=c.focusDistance.min;fd.max=c.focusDistance.max;fd.step=c.focusDistance.step||.01;fd.value=c.focusDistance.min;fd.disabled=false}else fd.disabled=true;
+ $('#fm').disabled=!(c.focusDistance||c.focusMode);
+ if(c.zoom){zm.min=c.zoom.min;zm.max=c.zoom.max;zm.step=c.zoom.step||.1;zm.value=c.zoom.min;zm.disabled=false}else zm.disabled=true}
+const adv=o=>stream&&stream.getVideoTracks()[0].applyConstraints({advanced:[o]}).catch(()=>{});
+const fdv=()=>parseFloat($('#fd').value);
+$('#fm').onclick=()=>{fman=!fman;$('#fm').textContent='FOCUS: '+(fman?'MANUAL':'AUTO');adv(fman?{focusMode:'manual',focusDistance:fdv()}:{focusMode:'continuous'})};
+$('#fd').oninput=()=>{if(!fman){fman=true;$('#fm').textContent='FOCUS: MANUAL'}adv({focusMode:'manual',focusDistance:fdv()})};
+$('#zm').oninput=()=>adv({zoom:parseFloat($('#zm').value)});
+let actx=null,astream=null,aproc=null;
+async function startAudio(){const id=$('#adev').value;
+ astream=await navigator.mediaDevices.getUserMedia({audio:{deviceId:id?{exact:id}:undefined,echoCancellation:false,noiseSuppression:false,autoGainControl:false,channelCount:1}});
+ actx=new AudioContext({sampleRate:48000});const src=actx.createMediaStreamSource(astream),mute=actx.createGain();mute.gain.value=0;
+ aproc=actx.createScriptProcessor(2048,1,1);
+ aproc.onaudioprocess=e=>{if(!(ws&&ws.readyState==1))return;const f=e.inputBuffer.getChannelData(0),buf=new ArrayBuffer(1+f.length*2),dv=new DataView(buf);dv.setUint8(0,1);
+  for(let i=0;i<f.length;i++)dv.setInt16(1+i*2,Math.max(-1,Math.min(1,f[i]))*32767,true);ws.send(buf)};
+ src.connect(aproc);aproc.connect(mute);mute.connect(actx.destination);$('#as').textContent='AUDIO: ON'}
+function stopAudio(){try{aproc.disconnect();astream.getTracks().forEach(t=>t.stop());actx.close()}catch(e){}astream=null;$('#as').textContent='AUDIO: OFF'}
+$('#as').onclick=()=>astream?stopAudio():startAudio().catch(()=>$('#as').textContent='AUDIO: DENIED');
+$('#adev').onchange=()=>{if(astream){stopAudio();startAudio()}};
+</script></body></html>

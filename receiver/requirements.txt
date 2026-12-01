@@ -1,0 +1,6 @@
+-e websockets>=12
+pynput
+pillow
+numpy
+pyvirtualcam
+sounddevice
